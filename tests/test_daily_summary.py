@@ -1095,6 +1095,9 @@ class DailyWorkflowTests(unittest.TestCase):
                          "python tools/prebuilt_game.py pack prebuilt dist --stage-tool "
                          "target/prebuilt/tools/release/sunrise-stage${{ runner.os == 'Windows' && '.exe' || '' }}")
         self.assertEqual(steps["actions/upload-artifact@v4"]["with"]["name"], "sdk-leg-${{ matrix.name }}")
+        # A cross-built leg sends its platform's check the mod tool too, except a server leg, which builds none.
+        self.assertIn("${{ !matrix.server && format('target/{0}/release/cargo-sunrise-mod*', matrix.target) || '' }}",
+                      steps["The leg's build for its platform's check"]["run"])
         self.assertEqual(set(build.get("env", {})), {"CROSS", "SUNRISE_PREBUILT_TARGET"}, "no hand-set archive name")
 
         self.assertEqual(set(nightly.SDK_ASSETS) - set(nightly.SDK_ARCHIVES), {"sdk.json", "SHA256SUMS", "SHA256SUMS.sig"})

@@ -304,9 +304,9 @@ def package_format() -> int:
     return int((Path(__file__).resolve().parents[2] / "crates/sunrise-mod-package/src/sdk/package-format").read_text().rstrip())
 
 
-# The SDK's packing legs (prebuilt-game-build.yml's matrix): each target, and the Linux server's side.
+# The SDK's packing legs (prebuilt-game-build.yml's matrix): each target, and the Linux and Windows servers' sides.
 SDK_LEGS = (("x86_64-unknown-linux-gnu", ""), ("x86_64-unknown-linux-gnu", "-server"),
-            ("x86_64-pc-windows-gnu", ""), ("aarch64-apple-darwin", ""))
+            ("x86_64-pc-windows-gnu", ""), ("x86_64-pc-windows-gnu", "-server"), ("aarch64-apple-darwin", ""))
 SDK_CORE_LEGS = tuple(leg for leg in SDK_LEGS if leg[0] != "aarch64-apple-darwin")
 SDK_BUILD_DATA = "build-data.tar.xz"
 SDK_SURFACE = "surface.json"

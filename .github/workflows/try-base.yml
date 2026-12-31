@@ -1,0 +1,34 @@
+name: try checks on main
+on:
+  push:
+    branches: [try/unchanged-main]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [65febb135, windows-server-sdk]
+        origin: [fork, sunrise-org]
+        exclude: [{ref: 65febb135, origin: sunrise-org}]
+    name: ${{ matrix.ref }}, origin ${{ matrix.origin }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - shell: bash
+        run: |
+          pip install -q pyyaml
+          git config --global user.email ci@example.invalid; git config --global user.name ci
+          git checkout -q "$(git rev-parse --verify -q "origin/${{ matrix.ref }}" || echo "${{ matrix.ref }}")"; git log -1 --format='%h %s'
+          if [ "${{ matrix.origin }}" = sunrise-org ]; then git remote set-url origin https://github.com/sunrise-org/sunrise.git; git fetch -q origin; fi
+          status=0
+          for t in test_nightly test_release_branches test_release_train test_dev_release; do
+            GITHUB_REPOSITORY=sunrise-org/sunrise python -m unittest "tests.$t" > out.txt 2>&1 || status=1
+            echo "== $t: $(grep -E '^(Ran|OK|FAILED)' out.txt | tr '\n' ' ')"; grep -E '^(ERROR|FAIL):' out.txt | cut -c1-200 || true
+          done
+          exit $status

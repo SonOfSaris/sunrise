@@ -1,6 +1,6 @@
 name: try the launcher's server export on Windows
-# Not for the pull request: a modded server exported by the pinned launcher from the Windows server slices that run
-# 52865220708 built from cf116f861a.
+# Not for the pull request: modded servers exported by the pinned launcher from the Windows server slices that run
+# 52865220708 built from cf116f861a. Run 52882407684 kept the signed SDK folder and the launcher.
 on:
   push:
     branches: [try/windows-server-export]
@@ -10,78 +10,54 @@ permissions:
 jobs:
   export:
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: api, route: prebuilt-api, mods: api_only}
+          - {name: patch, route: prebuilt, mods: alpha beta support registry}
+    name: export ${{ matrix.name }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, ref: cf116f861a3cf381e56e4cd86f22a4216a620e0e}
-      - id: rust
-        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.rust.outputs.version }}-x86_64-pc-windows-gnu
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - uses: actions/download-artifact@v4
         with:
-          name: sdk-leg-windows-server
-          path: legs/sdk-leg-windows-server
-          run-id: 52865220708
+          name: kept
+          path: kept
+          run-id: 52882407684
           github-token: ${{ github.token }}
-      - name: Assemble the SDK release folder, signed with a throwaway key
+      - name: Export a server through the launcher, with the check's own assertions
         run: |
-          commit=$(git rev-parse HEAD)
-          python tools/prebuilt_game.py tool legs/sdk-leg-windows-server
-          python tools/prebuilt_game.py gather legs dist
-          python tools/sdk_api_source.py build api-source
-          python tools/sdk_api_source.py archive api-source dist/api-source.tar.xz
-          python tools/prebuilt_game.py index dist
-          EPHEMERAL=yes bash tools/ci/sign_release.sh "sdk-$commit" dist/*
-          echo "SUNRISE_SDK_TRUSTED_KEY=$(cat dist/ephemeral.pub)" >> "$GITHUB_ENV"
-          rm dist/ephemeral.pub
-          mkdir -p sdk-base
-          mv dist "sdk-base/sdk-$commit"
-      - name: The pinned launcher (built with MSVC on the pinned Rust)
-        env:
-          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
-        run: |
-          tools/ci/launcher_checkout.sh "$RUNNER_TEMP/sunrise-launcher"
-          rustup toolchain install "$(cat tools/ci/rust-version)-x86_64-pc-windows-msvc" --profile minimal
-          (cd "$RUNNER_TEMP/sunrise-launcher" && cargo +"$(cat "$GITHUB_WORKSPACE/tools/ci/rust-version")-x86_64-pc-windows-msvc" build --release --locked)
-          echo "LAUNCHER=$RUNNER_TEMP/sunrise-launcher/target/release/sunrise-launcher.exe" >> "$GITHUB_ENV"
-      - name: Keep the slow parts for another try
-        run: |
-          mkdir -p kept && cp "$LAUNCHER" kept/ && cp -r sdk-base kept/ && printf '%s' "$SUNRISE_SDK_TRUSTED_KEY" > kept/key.pub
-          # fn_replace_check.sh lays the pinned source out with `git archive`, which converts line endings under Git for
-          # Windows' core.autocrlf; the source a player's launcher downloads keeps the commit's bytes.
+          set -o pipefail
           git config --global core.autocrlf false
-      - uses: actions/upload-artifact@v4
-        with: {name: kept, path: kept, retention-days: 5}
-      - name: Export a server with a mod that uses the mod API
+          export SUNRISE_SDK_TRUSTED_KEY=$(cat kept/key.pub)
+          # The check expects the path as MSYS writes it; the launcher prints Windows' form.
+          sed -i 's|grep -F "Built the server engine: $scratch/engine/sunrise-engine" "$scratch/native-build.out"|grep -F "Built the server engine: " "$scratch/native-build.out" \| grep -F "sunrise-engine.exe"|' tools/ci/fn_replace_check.sh
+          git diff --stat; git diff | grep '^[+-]'
+          FNR_ROUTE=${{ matrix.route }} FNR_MODS="${{ matrix.mods }}" tools/ci/fn_replace_check.sh "$PWD/kept/sunrise-launcher.exe" kept/sdk-base fnr-scratch 2>&1 | tee fnr-check.log
+      # As prebuilt_game.py's `start`: no MinGW on PATH, no game data, so it must reach the prepared-files check.
+      - name: Start the exported server
         run: |
-          set -o pipefail
-          FNR_ROUTE=prebuilt-api FNR_MODS="api_only" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-api.log
-          ls fnr-scratch/engine
-          mv fnr-scratch/engine engine-api
-      # Without fdshape: its write_text_display target is gone from the game's source on every platform.
-      - name: Export a server with mods that patch the game
-        if: always()
-        run: |
-          set -o pipefail
-          FNR_KEEP=1 FNR_MODS="alpha beta support registry" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-patch.log
-          ls fnr-scratch/engine
-          mv fnr-scratch/engine engine-patch
+          mkdir run && cd run && echo eula=true > eula.txt
+          engine=$(cygpath -w ../fnr-scratch/engine/sunrise-engine.exe)
+          export SUNRISE_HOME=$(cygpath -w "$PWD/home") PATH=/c/Windows/System32:/c/Windows:/usr/bin
+          status=0; timeout 120 "$engine" --resources "$(cygpath -w "$PWD/no-resources")" --dedicated --nogui > ../start.log 2>&1 || status=$?
+          cat ../start.log; echo "exit $status"
+          [ "$status" = 1 ] && grep -q "prepared game files are missing" ../start.log && ! grep -q panicked ../start.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exported-server
+          name: exported-${{ matrix.name }}
           path: |
-            fnr-api.log
-            fnr-patch.log
+            fnr-check.log
+            start.log
             fnr-scratch/launcher/native/build.log
-            engine-api
-            engine-patch
+            fnr-scratch/engine
           if-no-files-found: warn
           retention-days: 5

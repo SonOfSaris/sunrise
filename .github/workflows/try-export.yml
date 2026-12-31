@@ -51,21 +51,37 @@ jobs:
           rustup toolchain install "$(cat tools/ci/rust-version)-x86_64-pc-windows-msvc" --profile minimal
           (cd "$RUNNER_TEMP/sunrise-launcher" && cargo +"$(cat "$GITHUB_WORKSPACE/tools/ci/rust-version")-x86_64-pc-windows-msvc" build --release --locked)
           echo "LAUNCHER=$RUNNER_TEMP/sunrise-launcher/target/release/sunrise-launcher.exe" >> "$GITHUB_ENV"
-      - name: Export a server with native mods through the launcher
+      - name: Keep the slow parts for another try
         run: |
-          set -o pipefail
+          mkdir -p kept && cp "$LAUNCHER" kept/ && cp -r sdk-base kept/ && printf '%s' "$SUNRISE_SDK_TRUSTED_KEY" > kept/key.pub
           # fn_replace_check.sh lays the pinned source out with `git archive`, which converts line endings under Git for
           # Windows' core.autocrlf; the source a player's launcher downloads keeps the commit's bytes.
           git config --global core.autocrlf false
-          FNR_MODS="alpha beta support fdshape registry" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-check.log
-          ls -la fnr-scratch/engine | head -60
+      - uses: actions/upload-artifact@v4
+        with: {name: kept, path: kept, retention-days: 5}
+      - name: Export a server with a mod that uses the mod API
+        run: |
+          set -o pipefail
+          FNR_ROUTE=prebuilt-api FNR_MODS="api_only" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-api.log
+          ls fnr-scratch/engine
+          mv fnr-scratch/engine engine-api
+      # Without fdshape: its write_text_display target is gone from the game's source on every platform.
+      - name: Export a server with mods that patch the game
+        if: always()
+        run: |
+          set -o pipefail
+          FNR_KEEP=1 FNR_MODS="alpha beta support registry" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-patch.log
+          ls fnr-scratch/engine
+          mv fnr-scratch/engine engine-patch
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: exported-server
           path: |
-            fnr-check.log
+            fnr-api.log
+            fnr-patch.log
             fnr-scratch/launcher/native/build.log
-            fnr-scratch/engine
+            engine-api
+            engine-patch
           if-no-files-found: warn
           retention-days: 5

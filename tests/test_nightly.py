@@ -595,20 +595,16 @@ class DecoupleMacosTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, nightly.SDK_CORE_ARCHIVES[-1]):
                 nightly.require_sdk(self.SHA)
 
-    def test_the_previous_sdk_may_lack_a_leg_added_since(self):
-        # An SDK published before a leg existed never gains its slices; the comparison reads only the signed surface.
-        prev = "b" * 40
-        older = [name for name in nightly.SDK_ASSETS if "-x86_64-pc-windows-gnu-server." not in name]
-        self.assertLess(len(older), len(nightly.SDK_ASSETS))
+    def test_the_previous_sdk_needs_only_what_a_comparison_reads(self):
+        # An SDK published before a leg existed never gains its slices, and one can lack macOS's.
+        prev, needed = "b" * 40, ("surface.json", "sdk.json", "SHA256SUMS", "SHA256SUMS.sig")
         with mock.patch.object(nightly, "is_ancestor", return_value=True), \
                 mock.patch.object(nightly, "git", return_value="1"), unset_env("SUNRISE_DECOUPLE_MACOS"):
-            with mock.patch.object(nightly.train, "gh_json", return_value=[[self.sdk_release(sha=prev, assets=older)]]):
-                self.assertFalse(nightly.sdk_ready(prev))
-                self.assertEqual(nightly.previous_sdk(self.SHA), prev)
-            for needed in nightly.SDK_COMPARED:
-                release = self.sdk_release(sha=prev, assets=[name for name in older if name != needed])
-                with self.subTest(needed), mock.patch.object(nightly.train, "gh_json", return_value=[[release]]):
-                    self.assertEqual(nightly.previous_sdk(self.SHA), "")
+            for missing in (None, *needed):
+                release = self.sdk_release(sha=prev, assets=[name for name in needed if name != missing])
+                with self.subTest(missing=missing), \
+                        mock.patch.object(nightly.train, "gh_json", return_value=[[release]]):
+                    self.assertEqual(nightly.previous_sdk(self.SHA), "" if missing else prev)
 
     def test_cli_without_macos_flag_on_require_sdk_and_sdk_index(self):
         with mock.patch.object(nightly, "require_sdk") as req, \

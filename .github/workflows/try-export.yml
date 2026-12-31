@@ -1,0 +1,68 @@
+name: try the launcher's server export on Windows
+# Not for the pull request: a modded server exported by the pinned launcher from the Windows server slices that run
+# 52865220708 built from cf116f861a.
+on:
+  push:
+    branches: [try/windows-server-export]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: cf116f861a3cf381e56e4cd86f22a4216a620e0e}
+      - id: rust
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}-x86_64-pc-windows-gnu
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-leg-windows-server
+          path: legs/sdk-leg-windows-server
+          run-id: 52865220708
+          github-token: ${{ github.token }}
+      - name: Assemble the SDK release folder, signed with a throwaway key
+        run: |
+          commit=$(git rev-parse HEAD)
+          python tools/prebuilt_game.py pack-tool legs/sdk-leg-windows-server
+          python tools/prebuilt_game.py gather legs dist
+          python tools/sdk_api_source.py build api-source
+          python tools/sdk_api_source.py archive api-source dist/api-source.tar.xz
+          python tools/prebuilt_game.py index dist
+          EPHEMERAL=yes bash tools/ci/sign_release.sh "sdk-$commit" dist/*
+          echo "SUNRISE_SDK_TRUSTED_KEY=$(cat dist/ephemeral.pub)" >> "$GITHUB_ENV"
+          rm dist/ephemeral.pub
+          mkdir -p sdk-base
+          mv dist "sdk-base/sdk-$commit"
+      - name: The pinned launcher (built with MSVC on the pinned Rust)
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
+        run: |
+          tools/ci/launcher_checkout.sh "$RUNNER_TEMP/sunrise-launcher"
+          rustup toolchain install "$(cat tools/ci/rust-version)-x86_64-pc-windows-msvc" --profile minimal
+          (cd "$RUNNER_TEMP/sunrise-launcher" && cargo +"$(cat "$GITHUB_WORKSPACE/tools/ci/rust-version")-x86_64-pc-windows-msvc" build --release --locked)
+          echo "LAUNCHER=$RUNNER_TEMP/sunrise-launcher/target/release/sunrise-launcher.exe" >> "$GITHUB_ENV"
+      - name: Export a server with native mods through the launcher
+        run: |
+          set -o pipefail
+          FNR_MODS="alpha beta support fdshape registry" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-check.log
+          ls -la fnr-scratch/engine | head -60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exported-server
+          path: |
+            fnr-check.log
+            fnr-scratch/launcher/native/build.log
+            fnr-scratch/engine
+          if-no-files-found: warn
+          retention-days: 5

@@ -54,6 +54,9 @@ jobs:
       - name: Export a server with native mods through the launcher
         run: |
           set -o pipefail
+          # fn_replace_check.sh lays the pinned source out with `git archive`, which converts line endings under Git for
+          # Windows' core.autocrlf; the source a player's launcher downloads keeps the commit's bytes.
+          git config --global core.autocrlf false
           FNR_MODS="alpha beta support fdshape registry" tools/ci/fn_replace_check.sh "$LAUNCHER" sdk-base fnr-scratch 2>&1 | tee fnr-check.log
           ls -la fnr-scratch/engine | head -60
       - uses: actions/upload-artifact@v4

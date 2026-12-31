@@ -18,12 +18,13 @@ jobs:
         run: |
           pip install -q pyyaml
           git config --global user.email ci@example.invalid; git config --global user.name ci
+          git remote set-url origin https://github.com/sunrise-org/sunrise.git && git fetch -q origin
           status=0
           for t in test_nightly test_release_index test_modding_sdk_tables test_modding_export_generated test_daily_summary \
-                   test_prebuilt_game test_dyna_ci test_dev_release test_nightly_routing test_release_branches test_ci_concurrency test_ci_call_permissions test_ci_runners; do
+                   test_prebuilt_game test_dyna_ci test_dev_release test_nightly_routing test_release_branches test_ci_concurrency test_ci_call_permissions test_ci_runners test_release_train; do
             echo "== $t"
             GITHUB_REPOSITORY=sunrise-org/sunrise python -m unittest "tests.$t" > out.txt 2>&1 || { status=1; grep -E '^(ERROR|FAIL):' out.txt; }
-            tail -n 3 out.txt
+            grep -E '^(Ran|OK|FAILED)' out.txt
           done
           exit $status
   ready:
@@ -42,5 +43,6 @@ jobs:
           pip install -q pyyaml
           git config --global user.email ci@example.invalid; git config --global user.name ci
           sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
-          git remote add upstream https://github.com/sunrise-org/sunrise.git && git fetch -q upstream main
-          GITHUB_REPOSITORY=sunrise-org/sunrise python3 tools/pr_ready.py --base upstream/main
+          # The release tests look for Sunrise's own release branches on origin.
+          git remote set-url origin https://github.com/sunrise-org/sunrise.git && git fetch -q origin
+          GITHUB_REPOSITORY=sunrise-org/sunrise python3 tools/pr_ready.py --base origin/main

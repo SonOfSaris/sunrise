@@ -1,0 +1,46 @@
+name: try checks
+on:
+  push:
+    branches: [try/windows-server-checks]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: The Python tests near the change
+        shell: bash
+        run: |
+          pip install -q pyyaml
+          git config --global user.email ci@example.invalid; git config --global user.name ci
+          status=0
+          for t in test_nightly test_release_index test_modding_sdk_tables test_modding_export_generated test_daily_summary \
+                   test_prebuilt_game test_dyna_ci test_dev_release test_nightly_routing test_release_branches test_ci_concurrency test_ci_call_permissions test_ci_runners; do
+            echo "== $t"
+            GITHUB_REPOSITORY=sunrise-org/sunrise python -m unittest "tests.$t" > out.txt 2>&1 || { status=1; grep -E '^(ERROR|FAIL):' out.txt; }
+            tail -n 3 out.txt
+          done
+          exit $status
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: windows-server-sdk}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '25'}
+      - name: pr_ready
+        shell: bash
+        run: |
+          pip install -q pyyaml
+          git config --global user.email ci@example.invalid; git config --global user.name ci
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
+          git remote add upstream https://github.com/sunrise-org/sunrise.git && git fetch -q upstream main
+          GITHUB_REPOSITORY=sunrise-org/sunrise python3 tools/pr_ready.py --base upstream/main

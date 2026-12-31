@@ -1095,12 +1095,31 @@ class DailyWorkflowTests(unittest.TestCase):
                          "python tools/prebuilt_game.py pack prebuilt dist --stage-tool "
                          "target/prebuilt/tools/release/sunrise-stage${{ runner.os == 'Windows' && '.exe' || '' }}")
         self.assertEqual(steps["actions/upload-artifact@v4"]["with"]["name"], "sdk-leg-${{ matrix.name }}")
-        # A cross-built leg sends its platform's check the mod tool too, except a server leg, which builds none.
-        self.assertIn("${{ !matrix.server && format('target/{0}/release/cargo-sunrise-mod*', matrix.target) || '' }}",
-                      steps["The leg's build for its platform's check"]["run"])
         self.assertEqual(set(build.get("env", {})), {"CROSS", "SUNRISE_PREBUILT_TARGET"}, "no hand-set archive name")
 
         self.assertEqual(set(nightly.SDK_ASSETS) - set(nightly.SDK_ARCHIVES), {"sdk.json", "SHA256SUMS", "SHA256SUMS.sig"})
+
+    def test_the_windows_legs_are_built_together_and_checked_on_windows(self):
+        from tests.test_ci_concurrency import ROOT, expression_value
+        workflow = yaml.load((ROOT / ".github/workflows/prebuilt-game-build.yml").read_text(), Loader=yaml.BaseLoader)
+        choose = next(step for step in workflow["jobs"]["fresh"]["steps"] if step.get("id") == "legs")
+        self.assertIn("""windows) pick='map(select(.os == "windows-latest"))' ;;""", choose["run"])
+        steps = workflow["jobs"]["build"]["steps"]
+        packed = next(step for step in steps if step.get("name") == "The leg's build for its platform's check")
+        sent = next(step for step in steps if step.get("with", {}).get("name") == "sdk-check-${{ matrix.name }}")
+        cross = "env.CROSS == 'on' && "
+        tool = packed["run"].split("${{", 1)[1].rsplit("}}", 1)[0]
+        legs = json.loads(choose["env"]["ALL"])
+        self.assertEqual([leg["name"] for leg in legs if leg["os"] == "windows-latest"], ["windows", "windows-server"])
+        for leg in legs:
+            with self.subTest(leg=leg["name"]):
+                for step in (packed, sent):
+                    self.assertTrue(step["if"].startswith(cross))
+                    self.assertEqual(expression_value(step["if"].removeprefix(cross), {}, matrix=leg),
+                                     leg["name"] in ("windows", "windows-server", "macos"))
+                # A server leg builds no mod tool.
+                self.assertEqual(expression_value(tool, {}, matrix=leg),
+                                 "" if leg.get("server") else f"target/{leg['target']}/release/cargo-sunrise-mod*")
 
     def test_the_sdk_is_signed_and_published_only_on_main(self):
         from tests.test_ci_concurrency import ROOT

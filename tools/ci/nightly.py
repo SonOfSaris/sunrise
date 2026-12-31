@@ -324,7 +324,8 @@ SDK_MACOS_ARCHIVES = tuple(name for name in SDK_ARCHIVES if name not in SDK_CORE
 SDK_INDEX = "sdk.json"
 SDK_ASSETS = SDK_ARCHIVES + (SDK_INDEX, "SHA256SUMS", "SHA256SUMS.sig")
 SDK_CORE_ASSETS = SDK_CORE_ARCHIVES + (SDK_INDEX, "SHA256SUMS", "SHA256SUMS.sig")
-# What a new SDK is compared with (`sdk-previous`): an earlier one's surface, checked against its signed sums.
+# What an earlier SDK needs to be the previous one (`sdk-previous`): its surface and signed sums, which the comparison
+# reads, and its index, which readers of `surface.previous` follow.
 SDK_COMPARED = (SDK_SURFACE, SDK_INDEX, "SHA256SUMS", "SHA256SUMS.sig")
 ATTACH_RECOVERY_ASSET = "sunrise-attach-recovery.json"
 RECOVERY_ASSET = ATTACH_RECOVERY_ASSET

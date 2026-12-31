@@ -364,7 +364,7 @@ jobs:
         # A server leg packs no mod tool (`prebuilt_game.py pack`), so it has none to send.
         run: >-
           tar czf "$RUNNER_TEMP/sdk-check.tar.gz" prebuilt
-          ${{ !matrix.server && format('target/{0}/release/cargo-sunrise-mod*', matrix.target) || '' }}
+          ${{ matrix.server != true && format('target/{0}/release/cargo-sunrise-mod*', matrix.target) || '' }}
       - uses: actions/upload-artifact@v4
         if: env.CROSS == 'on' && matrix.os != 'ubuntu-22.04'
         with:

@@ -33,7 +33,7 @@ jobs:
       - name: Assemble the SDK release folder, signed with a throwaway key
         run: |
           commit=$(git rev-parse HEAD)
-          python tools/prebuilt_game.py pack-tool legs/sdk-leg-windows-server
+          python tools/prebuilt_game.py tool legs/sdk-leg-windows-server
           python tools/prebuilt_game.py gather legs dist
           python tools/sdk_api_source.py build api-source
           python tools/sdk_api_source.py archive api-source dist/api-source.tar.xz

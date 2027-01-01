@@ -1,0 +1,10 @@
+name: try ping
+on:
+  push:
+    branches: [try/pr-9014-unchanged]
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

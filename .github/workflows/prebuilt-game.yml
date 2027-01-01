@@ -2,8 +2,6 @@ name: prebuilt game
 # Hand dispatch of the prebuilt mod SDK (#589) for main, dev/<mc>, nightly/<mc>, and release/<mc>.
 on:
   workflow_dispatch:
-  push:  # only for a trial run on a fork
-    branches: [try/pr-9014-unchanged]
 permissions:
   contents: read
 concurrency:
@@ -12,8 +10,6 @@ concurrency:
 jobs:
   build:
     uses: ./.github/workflows/prebuilt-game-build.yml
-    with:
-      commit: 53d27c040ff41ab9e6069fabc7fec62ed4735640
 
   publish:
     needs: build
@@ -22,6 +18,6 @@ jobs:
       contents: write  # the sdk-<sha> release on authorized branches
     uses: ./.github/workflows/sdk-publish.yml
     with:
-      commit: 53d27c040ff41ab9e6069fabc7fec62ed4735640
+      commit: ${{ github.sha }}
       publish: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/nightly/') || startsWith(github.ref, 'refs/heads/release/') }}
     secrets: inherit
